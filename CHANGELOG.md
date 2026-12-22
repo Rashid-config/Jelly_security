@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.21.2.0 — 2026-12-22
+
+### Security and reliability
+
+- Ignore untrusted preceding forwarded hops after resolving the trusted client; reject malformed trusted suffixes. Generated Nginx configuration overwrites incoming forwarding headers at the internet-facing edge.
+- Reset IP failure counters only after completed sign-in, not Quick Connect initiation, password reset, or administrative success.
+- Correct enforcement of existing and new progressive IPv6 prefix bans.
+- Allow recon enforcement to renew independently of alert deduplication; do not count the plugin's own rate-limited replies as new upstream requests.
+- Apply IP bans and account cooldown before external CAPTCHA verification.
+- Bound attempt and recon histories and live dashboard subscriber queues to reduce memory exposure.
+
+**Target**: Jellyfin Server 12.2.0, .NET 10
+
 ## 0.21.1.0 — 2026-10-13 (first public release)
 
 First public release. The dashboard is split into 8 tabs — Dashboard (live now),

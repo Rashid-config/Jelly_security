@@ -14,4 +14,17 @@ public class AttemptWindowTests
         Assert.Equal(2, window.Record(start.AddMinutes(6)));
         Assert.Equal(1, window.Record(start.AddMinutes(12)));
     }
+    [Fact]
+    public void KeepsMostRecentHitsWithinBoundedCapacity()
+    {
+        var w = new AttemptWindow(TimeSpan.FromMinutes(5));
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < AttemptWindow.MaxTrackedHits + 10; i++)
+        {
+            w.Record(now);
+        }
+        Assert.Equal(AttemptWindow.MaxTrackedHits, w.Count(now));
+        Assert.Equal(0, w.Count(now.AddMinutes(6)));
+    }
+
 }

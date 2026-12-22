@@ -148,4 +148,34 @@ public class ReconWindowTests
         var a = w.Record("/Users", false, 429, T0, Window);
         Assert.Equal(4, a.Failed);
     }
+    [Fact]
+    public void ExpiredLimitCanRenewWhileReportFlagRemainsSet()
+    {
+        var w = new ReconWindow();
+        w.Record("/Users", false, 401, T0, Window);
+        Assert.True(w.TakeReportFlag());
+        Assert.True(w.TryBeginLimit(T0, T0.AddMinutes(1)));
+        Assert.False(w.TryBeginLimit(T0.AddSeconds(30), T0.AddMinutes(2)));
+        w.Record("/Users", false, 401, T0.AddMinutes(1), Window);
+        Assert.False(w.TakeReportFlag());
+        Assert.True(w.TryBeginLimit(T0.AddMinutes(1), T0.AddMinutes(2)));
+        Assert.True(w.IsLimited(T0.AddSeconds(90)));
+    }
+
+    [Fact]
+    public void ReconHistoryHasABoundedCapacity()
+    {
+        var w = new ReconWindow();
+        for (var i = 0; i < ReconWindow.MaxTrackedHits + 10; i++)
+        {
+            w.Record("/Users", false, 401, T0, Window);
+        }
+        var a = w.Record("/Users", true, 200, T0, Window);
+        Assert.Equal(ReconWindow.MaxTrackedHits - 1, a.Failed);
+        Assert.Equal(ReconWindow.MaxTrackedHits - 1, a.Unauth);
+        a = w.Record("/Items", true, 200, T0.AddMinutes(6), Window);
+        Assert.Equal(0, a.Failed);
+        Assert.Equal(0, a.Unauth);
+    }
+
 }

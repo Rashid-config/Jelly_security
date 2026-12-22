@@ -10,7 +10,7 @@ Jellyfin تبقى هي التي تتحقق من كلمة المرور. الإض�
 
 | | |
 |---|---|
-| الإصدار | 0.21.1.0 |
+| الإصدار | 0.21.2.0 |
 | Jellyfin | 12.2.0 |
 | بيئة التشغيل | .NET 10 (`net10.0`) |
 | الاسم في لوحة التحكم | Jelly Security |
@@ -150,8 +150,8 @@ dotnet test Jellyfin.Plugin.JellySecurity.slnx -c Release
 الإصدارات مؤتمتة. ادفع tag و GitHub Actions يبني ويختبر ويحزم ويحسب الـ checksum وينشئ الـ release ويرفع الـ zip ويحدّث `manifest.json`:
 
 ```
-git tag v0.21.1.0
-git push origin v0.21.1.0
+git tag v0.21.2.0
+git push origin v0.21.2.0
 ```
 
 الـ workflow يعمل على `ubuntu-latest` بـ .NET 10. خطوات البناء والاختبار تعمل أولاً — فشل الاختبار يوقف الإصدار. الـ zip يحتوي فقط على الـ DLL، مطابقاً للعملية اليدوية المستخدمة في كل الإصدارات السابقة.

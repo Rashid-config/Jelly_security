@@ -17,8 +17,8 @@ public static class ReconPolicy
     /// </summary>
     public static bool ThresholdCrossed(ReconAssessment assessment, PluginConfiguration config)
     {
-        return assessment.Failed >= Math.Max(1, config.ReconFailedThreshold)
-            || (assessment.Unauth >= Math.Max(1, config.ReconUnauthThreshold)
+        return assessment.Failed >= Math.Clamp(config.ReconFailedThreshold, 1, ReconWindow.MaxTrackedHits)
+            || (assessment.Unauth >= Math.Clamp(config.ReconUnauthThreshold, 1, ReconWindow.MaxTrackedHits)
                 && assessment.DistinctPaths >= Math.Max(1, config.ReconDistinctPathMin));
     }
 
@@ -42,7 +42,7 @@ public static class ReconPolicy
     public static bool ShouldBlock(PluginConfiguration config, ClientIdentity identity, ReconWindow? window, DateTimeOffset now, out int retryAfterSeconds)
     {
         retryAfterSeconds = 0;
-        if (!config.ReconEnforce || window is null || !window.IsLimited(now))
+        if (!config.ReconEnforce || window is null)
         {
             return false;
         }
@@ -54,7 +54,7 @@ public static class ReconPolicy
             return false;
         }
 
-        retryAfterSeconds = Math.Max(1, (int)Math.Ceiling((window.LimitedUntilUtc!.Value - now).TotalSeconds));
-        return true;
+        retryAfterSeconds = window.RemainingSeconds(now);
+        return retryAfterSeconds > 0;
     }
 }

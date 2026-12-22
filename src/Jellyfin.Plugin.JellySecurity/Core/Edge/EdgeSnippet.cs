@@ -202,7 +202,9 @@ public static class EdgeSnippetBuilder
         builder.AppendLine($"        proxy_pass http://{upstream};");
         builder.AppendLine("        proxy_set_header Host $host;");
         builder.AppendLine("        proxy_set_header X-Real-IP $remote_addr;");
-        builder.AppendLine("        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
+        builder.AppendLine("        # Internet-facing proxy: overwrite incoming forwarding headers.");
+        builder.AppendLine("        # If behind another trusted proxy, configure real_ip first.");
+        builder.AppendLine("        proxy_set_header X-Forwarded-For $remote_addr;");
         builder.AppendLine("        proxy_set_header X-Forwarded-Proto $scheme;");
         builder.AppendLine("}");
         builder.AppendLine();

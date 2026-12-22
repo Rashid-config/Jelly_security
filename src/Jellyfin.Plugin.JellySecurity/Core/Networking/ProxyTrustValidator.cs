@@ -45,36 +45,21 @@ public sealed class ProxyTrustValidator
                     false);
             }
 
-            var hops = forwarded.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (hops.Length == 0)
-            {
-                return new ClientIdentity(
-                    remoteText,
-                    remoteText,
-                    SourceTrust.Warning,
-                    "X-Forwarded-For was present but contained no usable hops.",
-                    true,
-                    0,
-                    false);
-            }
-
-            // Walk the chain right-to-left. The rightmost hop is the closest
-            // to us. Skip hops that belong to known proxies (trusted
-            // intermediaries). The first non-proxy address from the right is
-            // the actual client. This prevents an attacker from injecting a
-            // fake address at the left of the chain when a proxy appends
-            // (rather than overwrites) X-Forwarded-For. If any non-proxy hop
-            // remains to the left of the chosen client, the chain is
-            // ambiguous and treated as Warning so automatic bans stay off.
+            var hops = forwarded.ToString().Split(',', StringSplitOptions.TrimEntries);
+            // Walk the trusted suffix from right to left. Once we encounter
+            // the first non-proxy hop, everything further left is outside the
+            // trust boundary. Do not let attacker-controlled surplus hops
+            // downgrade a verified client or defeat its existing ban.
             string? clientIp = null;
-            var ambiguous = false;
+            var invalidTrustedSuffix = false;
+            var surplusUntrustedHops = false;
             for (var i = hops.Length - 1; i >= 0; i--)
             {
                 var hop = IpNormalizer.Normalize(hops[i]);
                 if (hop is null)
                 {
-                    ambiguous = true;
-                    continue;
+                    invalidTrustedSuffix = true;
+                    break;
                 }
 
                 if (CidrMatcher.Matches(hop, config.KnownProxies))
@@ -82,60 +67,37 @@ public sealed class ProxyTrustValidator
                     continue;
                 }
 
-                clientIp ??= hop;
-                for (var j = i - 1; j >= 0; j--)
-                {
-                    var left = IpNormalizer.Normalize(hops[j]);
-                    if (left is null)
-                    {
-                        ambiguous = true;
-                        break;
-                    }
-
-                    if (!CidrMatcher.Matches(left, config.KnownProxies))
-                    {
-                        ambiguous = true;
-                        break;
-                    }
-                }
-
+                clientIp = hop;
+                surplusUntrustedHops = i > 0;
                 break;
             }
 
-            if (clientIp is null)
+            if (clientIp is null || invalidTrustedSuffix)
             {
                 return new ClientIdentity(
                     remoteText,
                     remoteText,
                     SourceTrust.Warning,
-                    "X-Forwarded-For did not contain a usable non-proxy address.",
+                    "X-Forwarded-For did not contain a usable client in the trusted suffix.",
                     true,
                     hops.Length,
-                    ambiguous);
+                    invalidTrustedSuffix);
             }
 
             return new ClientIdentity(
                 clientIp,
                 remoteText,
-                ambiguous ? SourceTrust.Warning : SourceTrust.Verified,
-                ambiguous
-                    ? "X-Forwarded-For has a non-proxy hop to the left of the client. The rightmost non-proxy address is used but treated as ambiguous."
+                SourceTrust.Verified,
+                surplusUntrustedHops
+                    ? "Client resolved from the trusted suffix; untrusted preceding hops ignored."
                     : "Client address taken from X-Forwarded-For because the socket belongs to a known proxy.",
                 true,
                 hops.Length,
-                ambiguous);
+                surplusUntrustedHops);
         }
 
-        if (forwardedPresent && !remoteIsKnownProxy)
-        {
-            return new ClientIdentity(
-                remoteText,
-                remoteText,
-                SourceTrust.Warning,
-                "X-Forwarded-For was present but ignored because TrustForwardedFor is off.",
-                false);
-        }
-
+        // When forwarding is disabled, the socket is authoritative. An
+        // unsolicited forwarding header cannot disable enforcement.
         return new ClientIdentity(
             remoteText,
             remoteText,

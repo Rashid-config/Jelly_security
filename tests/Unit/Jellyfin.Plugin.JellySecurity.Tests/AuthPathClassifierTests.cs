@@ -54,4 +54,18 @@ public class AuthPathClassifierTests
     {
         Assert.False(AuthPathClassifier.IsCredentialPath(path));
     }
+    [Theory]
+    [InlineData("/Users/AuthenticateByName", true)]
+    [InlineData("/Users/8b4e2c1a-6d3f-4a19-9e2b-7c5f1d8a0b34/Authenticate", true)]
+    [InlineData("/Users/AuthenticateWithQuickConnect", true)]
+    [InlineData("/QuickConnect/Initiate", false)]
+    [InlineData("/QuickConnect/Authorize", false)]
+    [InlineData("/Users/ForgotPassword", false)]
+    [InlineData("/Sessions", false)]
+    [InlineData("/Users/New", false)]
+    public void OnlyCompletedSignInCanResetFailureCounter(string path, bool expected)
+    {
+        Assert.Equal(expected, AuthPathClassifier.IsCompletedSignInPath(path));
+    }
+
 }

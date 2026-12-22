@@ -10,7 +10,7 @@ Jellyfin still checks the password. The plugin does not replace users, passwords
 
 | | |
 |---|---|
-| Version | 0.21.1.0 |
+| Version | 0.21.2.0 |
 | Jellyfin | 12.2.0 |
 | Runtime | .NET 10 (`net10.0`) |
 | Dashboard name | Jelly Security |
@@ -150,8 +150,8 @@ Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerability repo
 Releases are automated. Push a tag and GitHub Actions builds, tests, packages, computes the checksum, creates the release, uploads the zip, and updates `manifest.json`:
 
 ```
-git tag v0.21.1.0
-git push origin v0.21.1.0
+git tag v0.21.2.0
+git push origin v0.21.2.0
 ```
 
 The workflow runs on `ubuntu-latest` with .NET 10. The build and test steps run first — a failing test stops the release. The release zip contains only the plugin DLL, matching the manual process used for all prior releases.

@@ -43,6 +43,8 @@ public class EdgeSnippetTests
         Assert.Contains("rate=30r/m", result.Text);
         Assert.Contains("/Users/AuthenticateByName", result.Text);
         Assert.Contains("proxy_pass http://[::1]:8096;", result.Text);
+        Assert.Contains("proxy_set_header X-Forwarded-For $remote_addr;", result.Text);
+        Assert.DoesNotContain("$proxy_add_x_forwarded_for", result.Text);
         Assert.DoesNotContain("/Videos", result.Text);
         Assert.DoesNotContain("/Audio", result.Text);
         Assert.DoesNotContain("master.m3u8", result.Text);

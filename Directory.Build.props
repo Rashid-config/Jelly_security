@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>0.21.1.0</Version>
-    <AssemblyVersion>0.21.1.0</AssemblyVersion>
-    <FileVersion>0.21.1.0</FileVersion>
+    <Version>0.21.2.0</Version>
+    <AssemblyVersion>0.21.2.0</AssemblyVersion>
+    <FileVersion>0.21.2.0</FileVersion>
     <Authors>RASHID AL SAIDI</Authors>
     <Company>Jelly Security</Company>
     <Product>Jelly Security</Product>

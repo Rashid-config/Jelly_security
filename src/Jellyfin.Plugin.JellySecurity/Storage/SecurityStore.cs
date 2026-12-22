@@ -153,7 +153,7 @@ public sealed class SecurityStore
 
         foreach (var ban in _bans.Values)
         {
-            if ((ban.Kind == BanKind.Cidr || ban.Kind == BanKind.AutomaticPrefix) && ban.IsActive(now) && Core.Networking.CidrMatcher.Matches(target, ban.Target))
+            if (ban.IsActive(now) && ban.MatchesPrefix(target))
             {
                 return ban;
             }

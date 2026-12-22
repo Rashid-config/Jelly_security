@@ -12,6 +12,7 @@ namespace Jellyfin.Plugin.JellySecurity.Core.Engine;
 /// </summary>
 public sealed class SecurityEventHub : IDisposable
 {
+    public const int SubscriberCapacity = 64;
     private readonly List<Channel<LiveNotification>> _subscribers = new();
     private readonly object _lock = new();
 
@@ -42,10 +43,11 @@ public sealed class SecurityEventHub : IDisposable
     /// </summary>
     public IAsyncEnumerable<LiveNotification> Subscribe(CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateUnbounded<LiveNotification>(new UnboundedChannelOptions
+        var channel = Channel.CreateBounded<LiveNotification>(new BoundedChannelOptions(SubscriberCapacity)
         {
             SingleReader = true,
-            SingleWriter = false
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest
         });
 
         lock (_lock)

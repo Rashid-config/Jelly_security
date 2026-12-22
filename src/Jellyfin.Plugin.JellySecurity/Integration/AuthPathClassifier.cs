@@ -134,6 +134,13 @@ public static class AuthPathClassifier
             && (Matches(path, "/Users/AuthenticateByName") || IsUserAuthenticate(path));
     }
 
+    /// <summary>True only for routes that complete authentication, not preparation or administration.</summary>
+    public static bool IsCompletedSignInPath(string? path)
+    {
+        return IsPasswordSignInPath(path)
+            || (!string.IsNullOrEmpty(path) && Matches(path, "/Users/AuthenticateWithQuickConnect"));
+    }
+
     /// <summary>
     /// True for paths that carry credentials: password sign-in, Quick Connect,
     /// and password reset. Other observed routes (admin mutations, session
