@@ -132,4 +132,22 @@ public class SecurityEventHubTests
 
         hub.Dispose();
     }
+    [Fact]
+    public async Task SlowSubscriberRetainsOnlyRecentNotifications()
+    {
+        using var hub = new SecurityEventHub();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var stream = hub.Subscribe(cts.Token);
+        for (var i = 0; i < SecurityEventHub.SubscriberCapacity + 10; i++)
+        {
+            hub.Publish(new LiveNotification { Summary = i.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+        await using var reader = stream.GetAsyncEnumerator(cts.Token);
+        for (var i = 10; i < SecurityEventHub.SubscriberCapacity + 10; i++)
+        {
+            Assert.True(await reader.MoveNextAsync());
+            Assert.Equal(i.ToString(System.Globalization.CultureInfo.InvariantCulture), reader.Current.Summary);
+        }
+    }
+
 }

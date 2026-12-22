@@ -50,7 +50,7 @@ public class ProxyTrustValidatorTests
     }
 
     [Fact]
-    public void MultiHopForwardedHeader_IsAmbiguous()
+    public void UntrustedPrecedingHop_DoesNotDowngradeClient()
     {
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("127.0.0.1");
@@ -62,12 +62,12 @@ public class ProxyTrustValidatorTests
         };
         var identity = new ProxyTrustValidator().Resolve(context, config);
         Assert.True(identity.AmbiguousForwardedChain);
-        Assert.Equal(SourceTrust.Warning, identity.Trust);
+        Assert.Equal(SourceTrust.Verified, identity.Trust);
         Assert.Equal(2, identity.ForwardedHopCount);
     }
 
     [Fact]
-    public void FakeLeftHop_IsRejected_RightmostNonProxyIsClient()
+    public void FakeLeftHop_IsIgnored_RightmostNonProxyIsVerified()
     {
         // Attacker behind a trusted proxy sends a fake XFF header.
         // nginx with $proxy_add_x_forwarded_for appends the real client,
@@ -85,7 +85,7 @@ public class ProxyTrustValidatorTests
         var identity = new ProxyTrustValidator().Resolve(context, config);
         Assert.Equal("203.0.113.99", identity.Address);
         Assert.True(identity.AmbiguousForwardedChain);
-        Assert.Equal(SourceTrust.Warning, identity.Trust);
+        Assert.Equal(SourceTrust.Verified, identity.Trust);
     }
 
     [Fact]
@@ -119,4 +119,35 @@ public class ProxyTrustValidatorTests
         var identity = new ClientIdentity("203.0.113.10", "127.0.0.1", SourceTrust.Verified, "test", false);
         Assert.False(new ProxyTrustValidator().AllowsAutomaticIpBans(config, identity));
     }
+    [Theory]
+    [InlineData("bad, 203.0.113.99", SourceTrust.Verified, "203.0.113.99")]
+    [InlineData("203.0.113.99, bad", SourceTrust.Warning, "127.0.0.1")]
+    [InlineData("203.0.113.99,", SourceTrust.Warning, "127.0.0.1")]
+    [InlineData("127.0.0.1", SourceTrust.Warning, "127.0.0.1")]
+    public void MalformedHop_IsOnlyIgnoredBeyondTrustBoundary(string chain, SourceTrust trust, string expected)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        context.Request.Headers["X-Forwarded-For"] = chain;
+        var config = new PluginConfiguration { TrustForwardedFor = true, KnownProxies = "127.0.0.1", AutomaticIpBans = true, Mode = ProtectionMode.Strict };
+        var validator = new ProxyTrustValidator();
+        var identity = validator.Resolve(context, config);
+        Assert.Equal(trust, identity.Trust);
+        Assert.Equal(expected, identity.Address);
+        Assert.Equal(trust == SourceTrust.Verified, validator.AllowsAutomaticIpBans(config, identity));
+    }
+
+    [Fact]
+    public void DirectClientCannotDisableAutomaticBansBySendingIgnoredHeader()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.99");
+        context.Request.Headers["X-Forwarded-For"] = "198.51.100.5";
+        var config = new PluginConfiguration { TrustForwardedFor = false, AutomaticIpBans = true, Mode = ProtectionMode.Strict };
+        var validator = new ProxyTrustValidator();
+        var identity = validator.Resolve(context, config);
+        Assert.Equal("203.0.113.99", identity.Address);
+        Assert.True(validator.AllowsAutomaticIpBans(config, identity));
+    }
+
 }

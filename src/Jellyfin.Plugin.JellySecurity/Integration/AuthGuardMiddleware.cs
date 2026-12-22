@@ -93,7 +93,6 @@ public sealed class AuthGuardMiddleware
             {
                 context.Response.Headers.RetryAfter = limit.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 await WriteJsonAsync(context, StatusCodes.Status429TooManyRequests, "{\"Message\":\"API enumeration rate limit exceeded. Slow down and retry later.\"}").ConfigureAwait(false);
-                SafeRecon(reconIdentity, reconPath, hasToken, StatusCodes.Status429TooManyRequests);
                 return GuardPlan.Done();
             }
 
@@ -122,6 +121,49 @@ public sealed class AuthGuardMiddleware
 
         context.Request.EnableBuffering();
         var username = await TryReadUsernameAsync(context.Request).ConfigureAwait(false);
+        var decision = _engine.AppliesSignInBan(kind)
+            ? _engine.EvaluatePreAuth(identity, path)
+            : BanDecision.Allow("This path is observed only.");
+        if (decision.Block)
+        {
+            var body = "{\"Message\":\"Sign-in from this address is temporarily blocked.\"}";
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            var banReason = decision.Reason;
+            if (decision.Ban?.ExpiresUtc is { } expires)
+            {
+                var seconds = Math.Max(1, (int)Math.Ceiling((expires - DateTimeOffset.UtcNow).TotalSeconds));
+                context.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                banReason += " (" + seconds + "s remaining)";
+            }
+
+            var banKind = decision.Ban?.Kind switch
+            {
+                BanKind.Manual => "manual ban",
+                BanKind.Cidr => "CIDR ban",
+                BanKind.AutomaticTemporary => "automatic temporary ban",
+                BanKind.Progressive => "progressive ban (strike " + (decision.Ban?.Strike ?? 0) + ")",
+                BanKind.Geo => "country block",
+                BanKind.AutomaticPrefix => "automatic IPv6 prefix ban (strike " + (decision.Ban?.Strike ?? 0) + ")",
+                _ => "ban"
+            };
+            var fullBanReason = "Sign-in blocked by " + banKind + ". " + banReason;
+
+            context.Response.ContentType = MediaTypeNames.Application.Json;
+            await context.Response.WriteAsync(body).ConfigureAwait(false);
+            SafeObserve(identity, path, username, StatusCodes.Status429TooManyRequests, true, fullBanReason);
+            return GuardPlan.Done();
+        }
+
+        var cooldown = _engine.PlanAccountCooldown(kind, identity, username);
+        if (cooldown.Block)
+        {
+            context.Response.Headers.RetryAfter = cooldown.RemainingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var cooldownReason = "Sign-in paused by plugin cooldown for this username (" + cooldown.RemainingSeconds + "s remaining). The Jellyfin account stays enabled.";
+            await WriteJsonAsync(context, StatusCodes.Status429TooManyRequests, "{\"Message\":\"Sign-in for this name is paused by a temporary plugin cooldown. The Jellyfin account stays enabled.\"}").ConfigureAwait(false);
+            SafeObserve(identity, path, username, StatusCodes.Status429TooManyRequests, true, cooldownReason);
+            return GuardPlan.Done();
+        }
+
         var captchaToken = context.Request.Headers["X-Jelly-Security-Captcha"].ToString();
         var userAgent = context.Request.Headers.UserAgent.ToString();
         var authorization = context.Request.Headers.Authorization.ToString();
@@ -158,75 +200,32 @@ public sealed class AuthGuardMiddleware
             return GuardPlan.Done();
         }
 
-        var cooldown = _engine.PlanAccountCooldown(kind, identity, username);
-        if (cooldown.Block)
+        var delay = _engine.PlanPasswordDelay(kind, identity);
+        if (delay.Delay > TimeSpan.Zero)
         {
-            context.Response.Headers.RetryAfter = cooldown.RemainingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var cooldownReason = "Sign-in paused by plugin cooldown for this username (" + cooldown.RemainingSeconds + "s remaining). The Jellyfin account stays enabled.";
-            await WriteJsonAsync(context, StatusCodes.Status429TooManyRequests, "{\"Message\":\"Sign-in for this name is paused by a temporary plugin cooldown. The Jellyfin account stays enabled.\"}").ConfigureAwait(false);
-            SafeObserve(identity, path, username, StatusCodes.Status429TooManyRequests, true, cooldownReason);
-            return GuardPlan.Done();
-        }
-
-        var decision = _engine.AppliesSignInBan(kind)
-            ? _engine.EvaluatePreAuth(identity, path)
-            : BanDecision.Allow("This path is observed only.");
-        if (!decision.Block)
-        {
-            var delay = _engine.PlanPasswordDelay(kind, identity);
-            if (delay.Delay > TimeSpan.Zero)
+            // Bound the number of simultaneously-delayed connections so
+            // a slow-loris attacker cannot hold an unbounded number of
+            // sockets. When the limit is reached, skip the delay and let
+            // the request continue to Jellyfin immediately. The delay
+            // is a soft control, not a hard gate.
+            if (Interlocked.Increment(ref _activeDelays) <= MaxConcurrentDelays)
             {
-                // Bound the number of simultaneously-delayed connections so
-                // a slow-loris attacker cannot hold an unbounded number of
-                // sockets. When the limit is reached, skip the delay and let
-                // the request continue to Jellyfin immediately. The delay
-                // is a soft control, not a hard gate.
-                if (Interlocked.Increment(ref _activeDelays) <= MaxConcurrentDelays)
+                try
                 {
-                    try
-                    {
-                        await Task.Delay(delay.Delay, context.RequestAborted).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        Interlocked.Decrement(ref _activeDelays);
-                    }
+                    await Task.Delay(delay.Delay, context.RequestAborted).ConfigureAwait(false);
                 }
-                else
+                finally
                 {
                     Interlocked.Decrement(ref _activeDelays);
                 }
             }
-
-            return new GuardPlan(false, true, identity, path, username);
+            else
+            {
+                Interlocked.Decrement(ref _activeDelays);
+            }
         }
 
-        var body = "{\"Message\":\"Sign-in from this address is temporarily blocked.\"}";
-        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        var banReason = decision.Reason;
-        if (decision.Ban?.ExpiresUtc is { } expires)
-        {
-            var seconds = Math.Max(1, (int)Math.Ceiling((expires - DateTimeOffset.UtcNow).TotalSeconds));
-            context.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            banReason += " (" + seconds + "s remaining)";
-        }
-
-        var banKind = decision.Ban?.Kind switch
-        {
-            BanKind.Manual => "manual ban",
-            BanKind.Cidr => "CIDR ban",
-            BanKind.AutomaticTemporary => "automatic temporary ban",
-            BanKind.Progressive => "progressive ban (strike " + (decision.Ban?.Strike ?? 0) + ")",
-            BanKind.Geo => "country block",
-            BanKind.AutomaticPrefix => "automatic IPv6 prefix ban (strike " + (decision.Ban?.Strike ?? 0) + ")",
-            _ => "ban"
-        };
-        var fullBanReason = "Sign-in blocked by " + banKind + ". " + banReason;
-
-        context.Response.ContentType = MediaTypeNames.Application.Json;
-        await context.Response.WriteAsync(body).ConfigureAwait(false);
-        SafeObserve(identity, path, username, StatusCodes.Status429TooManyRequests, true, fullBanReason);
-        return GuardPlan.Done();
+        return new GuardPlan(false, true, identity, path, username);
     }
 
     private static async Task WriteJsonAsync(HttpContext context, int statusCode, string body)

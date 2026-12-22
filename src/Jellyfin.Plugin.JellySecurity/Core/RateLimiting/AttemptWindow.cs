@@ -5,6 +5,7 @@ namespace Jellyfin.Plugin.JellySecurity.Core.RateLimiting;
 /// </summary>
 public sealed class AttemptWindow
 {
+    public const int MaxTrackedHits = 4096;
     private readonly Queue<DateTimeOffset> _hits = new();
     private readonly TimeSpan _window;
     private readonly object _gate = new();
@@ -19,6 +20,10 @@ public sealed class AttemptWindow
         lock (_gate)
         {
             Prune(now);
+            if (_hits.Count == MaxTrackedHits)
+            {
+                _hits.Dequeue();
+            }
             _hits.Enqueue(now);
             return _hits.Count;
         }

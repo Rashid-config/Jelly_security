@@ -12,6 +12,7 @@ public sealed class ReconWindow
 {
     /// <summary>Cap on distinct tracked paths — beyond this the count is already conclusive.</summary>
     private const int MaxTrackedPaths = 48;
+    public const int MaxTrackedHits = 4096;
 
     private readonly Queue<Hit> _hits = new();
     private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
@@ -34,12 +35,37 @@ public sealed class ReconWindow
         }
     }
 
+    /// <summary>Start or renew a limit atomically, without extending an active limit.</summary>
+    public bool TryBeginLimit(DateTimeOffset now, DateTimeOffset until)
+    {
+        lock (_gate)
+        {
+            if (LimitedUntilUtc > now)
+            {
+                return false;
+            }
+
+            LimitedUntilUtc = until;
+            return true;
+        }
+    }
+
     /// <summary>True while a rate-limit response applies to this address.</summary>
     public bool IsLimited(DateTimeOffset now)
     {
         lock (_gate)
         {
             return LimitedUntilUtc > now;
+        }
+    }
+
+    public int RemainingSeconds(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            return LimitedUntilUtc is { } until && until > now
+                ? Math.Max(1, (int)Math.Ceiling((until - now).TotalSeconds))
+                : 0;
         }
     }
 
@@ -51,6 +77,15 @@ public sealed class ReconWindow
         {
             var was = LimitedUntilUtc > now;
             LimitedUntilUtc = null;
+            if (was)
+            {
+                // An administrator lifting a limit starts a fresh observation window.
+                _hits.Clear();
+                _paths.Clear();
+                _failed = 0;
+                _unauth = 0;
+                _reported = false;
+            }
             return was;
         }
     }
@@ -68,6 +103,10 @@ public sealed class ReconWindow
         lock (_gate)
         {
             Prune(now, window);
+            if (_hits.Count == MaxTrackedHits)
+            {
+                RemoveOldest();
+            }
             _hits.Enqueue(new Hit(now, failed, !hasToken));
             if (failed)
             {
@@ -107,21 +146,19 @@ public sealed class ReconWindow
         }
     }
 
+    private void RemoveOldest()
+    {
+        var stale = _hits.Dequeue();
+        if (stale.Failed) _failed--;
+        if (stale.Unauth) _unauth--;
+    }
+
     private void Prune(DateTimeOffset now, TimeSpan window)
     {
         var cutoff = now - window;
         while (_hits.Count > 0 && _hits.Peek().At < cutoff)
         {
-            var stale = _hits.Dequeue();
-            if (stale.Failed)
-            {
-                _failed--;
-            }
-
-            if (stale.Unauth)
-            {
-                _unauth--;
-            }
+            RemoveOldest();
         }
 
         // The path set is bounded and approximates "paths in window"; when

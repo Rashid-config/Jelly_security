@@ -274,7 +274,7 @@ public sealed class SecurityEngine
         var assessment = window.Record(path, hasToken, statusCode, now, windowSpan);
 
         var crossed = ReconPolicy.ThresholdCrossed(assessment, config);
-        if (!crossed || !window.TakeReportFlag())
+        if (!crossed)
         {
             return;
         }
@@ -285,9 +285,19 @@ public sealed class SecurityEngine
         if (ReconPolicy.MayEnforce(config, identity))
         {
             var until = now.AddMinutes(Math.Max(1, config.ReconCooldownMinutes));
-            window.LimitUntil(until);
-            enforced = true;
-            limitMessage = $" Rate-limited on API enumeration endpoints until {until:HH:mm} UTC.";
+            enforced = window.TryBeginLimit(now, until);
+            if (enforced)
+            {
+                limitMessage = $" Rate-limited on API enumeration endpoints until {until:HH:mm} UTC.";
+            }
+        }
+
+        // A new enforcement episode is significant even when the same scan
+        // has already been reported. Never suppress enforcement with the flag.
+        var firstReport = window.TakeReportFlag();
+        if (!firstReport && !enforced)
+        {
+            return;
         }
 
         var reason = exception is ExceptionClass.Administrative or ExceptionClass.Monitoring or ExceptionClass.Trusted
@@ -371,7 +381,7 @@ public sealed class SecurityEngine
         {
             RegisterFailure(identity, safeName, config, now);
         }
-        else if (identity.Address is not null && outcome == "Succeeded")
+        else if (identity.Address is not null && outcome == "Succeeded" && AuthPathClassifier.IsCompletedSignInPath(path))
         {
             if (_ipFailures.TryGetValue(identity.Address, out var window))
             {
@@ -840,7 +850,7 @@ public sealed class SecurityEngine
 
     private void NoteSessionWatch(ClientIdentity identity, string path, string? username, string outcome, PluginConfiguration config, DateTimeOffset now)
     {
-        if (!config.SessionWatchEnabled || outcome != "Succeeded" || !IsCompletedSignIn(path))
+        if (!config.SessionWatchEnabled || outcome != "Succeeded" || !AuthPathClassifier.IsCompletedSignInPath(path))
         {
             return;
         }
@@ -959,13 +969,6 @@ public sealed class SecurityEngine
         }
 
         return rows;
-    }
-
-    private static bool IsCompletedSignIn(string path)
-    {
-        return AuthPathClassifier.IsPasswordSignInPath(path)
-            || path.Contains("/Users/AuthenticateWithQuickConnect", StringComparison.OrdinalIgnoreCase)
-            || path.Contains("/QuickConnect/Authorize", StringComparison.OrdinalIgnoreCase);
     }
 
     public SecurityReport Report(int hours)
@@ -1088,7 +1091,7 @@ public sealed class SecurityEngine
             return;
         }
 
-        if (ipCount < Math.Max(1, config.FailuresBeforeBan))
+        if (ipCount < Math.Clamp(config.FailuresBeforeBan, 1, AttemptWindow.MaxTrackedHits))
         {
             return;
         }

@@ -2,8 +2,8 @@
 
 > **Purpose**: Everything a maintainer or contributor needs before working on this plugin — what it is, how it is built, and where to look.
 
-> **Last updated**: 2026-10-13 (v0.21.1.0 — 8-tab dashboard, issue templates, Dependabot, security policy)
-> **Status**: 376 tests passing, 0 warnings, 0 errors. Plugin deployed and verified on a live Jellyfin 12.2 server.
+> **Last updated**: 2026-12-22 (v0.21.2.0 — security and reliability patch)
+> **Status**: v0.21.1.0 was previously deployed on a live Jellyfin 12.2 server. v0.21.2.0 adds regression coverage for the security fixes; live deployment is not implied.
 
 ---
 
@@ -16,11 +16,11 @@
 | **GUID** | `8b4e2c1a-6d3f-4a19-9e2b-7c5f1d8a0b34` |
 | **Repository** | `https://github.com/Rashid-config/Jelly_Security.git` |
 | **License** | GPL-3.0-or-later |
-| **Current version** | 0.21.1.0 |
+| **Current version** | 0.21.2.0 |
 | **Target** | Jellyfin Server 12.2.0, `net10.0` |
 | **Build command** | `dotnet test Jellyfin.Plugin.JellySecurity.slnx -c Release` |
 | **Output DLL** | `src/Jellyfin.Plugin.JellySecurity/bin/Release/net10.0/Jellyfin.Plugin.JellySecurity.dll` |
-| **Test count** | 376 (all passing, 0 warnings, TreatWarningsAsErrors=true) |
+| **Test count** | See the current build/test workflow (TreatWarningsAsErrors=true) |
 
 ## 2. Mission and Philosophy
 
@@ -282,7 +282,7 @@ dotnet test Jellyfin.Plugin.JellySecurity.slnx -c Release
 - `ImplicitUsings=enable`
 - `TreatWarningsAsErrors=true`
 - `NoWarn=CS1591` (missing XML doc comments)
-- Version: `0.21.1.0`
+- Version: `0.21.2.0`
 
 ### CI (`.github/workflows/`)
 - `build.yml`: builds and tests on every push/PR (`ubuntu-latest`, .NET 10)

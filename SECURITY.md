@@ -23,7 +23,7 @@ A stricter client verification mechanism (device attestation, signed client toke
 
 ### Proxy trust and X-Forwarded-For
 
-The plugin only trusts `X-Forwarded-For` when `TrustForwardedFor` is on and the socket address is in `KnownProxies`. The chain is walked right-to-left: known proxy hops are skipped, and the rightmost non-proxy address is the client. If any non-proxy hop remains to the left of the chosen client, the chain is marked ambiguous and automatic bans stay off.
+The plugin trusts `X-Forwarded-For` only when `TrustForwardedFor` is on and the socket address is in `KnownProxies`. The chain is walked right-to-left: known proxy hops are skipped, and the first non-proxy address is the client. Fields farther left are outside the trust boundary and ignored for enforcement. Malformed trusted suffixes or a chain without a client remain unverified. Configure the internet-facing proxy to overwrite incoming forwarding headers and restrict direct access to the backend.
 
 This prevents the common attack of injecting a fake address at the left of the XFF chain when a proxy appends (rather than overwrites). It does not prevent a compromised proxy from lying. If your proxy is compromised, the plugin cannot help.
 

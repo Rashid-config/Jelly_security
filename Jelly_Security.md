@@ -1,6 +1,6 @@
 # Jelly Security
 
-This file describes the repository as it is at version **0.21.1.0**. It is a guide to the code, the settings, and the limits. It is not a plan for features that are not here.
+This file describes the repository as it is at version **0.21.2.0**. It is a guide to the code, the settings, and the limits. It is not a plan for features that are not here.
 
 Jelly Security is a Jellyfin plugin. It watches sign-in, keeps its own records, and can slow, pause, or block some sign-in traffic when an administrator turns those options on. Jellyfin still checks the password. The plugin does not replace users, passwords, or sessions.
 
@@ -15,7 +15,7 @@ Playback is left alone. Streaming, progress, and play commands are not classifie
 | Built for | Jellyfin Server 12.2.0, `net10.0` |
 | License | GPL-3.0-or-later |
 | Repository | https://github.com/Rashid-config/Jelly_Security.git |
-| Current version | 0.21.1.0 (`Directory.Build.props`, `build.yaml`, `manifest.json`) |
+| Current version | 0.21.2.0 (`Directory.Build.props`, `build.yaml`, `manifest.json`) |
 | Settings schema | 8. New fields use the defaults in code when an older file has no value. |
 
 Jellyfin loads the plugin from its plugin folder. The build command is `dotnet test Jellyfin.Plugin.JellySecurity.slnx -c Release`. The assembly is `src/Jellyfin.Plugin.JellySecurity/bin/Release/net10.0/Jellyfin.Plugin.JellySecurity.dll`.
@@ -70,7 +70,7 @@ If the plugin throws while deciding, and the response has not started, the reque
 
 ## Addresses
 
-The plugin does not trust `X-Forwarded-For` unless **Trust forwarded headers** is on and the socket address is in **Known proxies**. A chain of several proxies is treated as uncertain, and automatic IP bans stay off.
+The plugin does not trust `X-Forwarded-For` unless **Trust forwarded headers** is on and the socket address is in **Known proxies**. Known proxy hops are walked from right to left. Untrusted preceding fields are ignored; an invalid trusted suffix or missing client remains unverified.
 
 Four kinds of network can be listed as CIDR or single addresses:
 
@@ -327,7 +327,7 @@ README.ar.md                      short Arabic intro
 CHANGELOG.md                      what each version added
 build.yaml                        plugin catalog metadata
 manifest.json                     Jellyfin repository manifest
-Directory.Build.props             version 0.21.1.0 and compiler settings
+Directory.Build.props             version 0.21.2.0 and compiler settings
 Jellyfin.Plugin.JellySecurity.slnx
 LICENSE
 CONTRIBUTING.md
